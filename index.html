@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#07100c">
+  <title>Новогодняя ASCII-ёлка</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #07100c;
+      color: #eef5e9;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      min-height: 100vh;
+      min-height: 100dvh;
+      margin: 0;
+      padding:
+        max(12px, env(safe-area-inset-top))
+        max(12px, env(safe-area-inset-right))
+        max(12px, env(safe-area-inset-bottom))
+        max(12px, env(safe-area-inset-left));
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      background:
+        radial-gradient(ellipse at 50% 42%, #14291d 0, #0b1710 45%, #050907 100%);
+    }
+
+    header {
+      width: 100%;
+      padding: 5px 0 10px;
+      text-align: center;
+    }
+
+    h1 {
+      margin: 0;
+      color: #f5e6aa;
+      font-size: 19px;
+      font-weight: 650;
+      letter-spacing: 0.02em;
+    }
+
+    header p {
+      margin: 5px 0 0;
+      color: #b7c8b8;
+      font-size: 12px;
+    }
+
+    .stage {
+      width: 100%;
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    canvas {
+      display: block;
+      width: min(100%, 390px);
+      height: min(70vh, 620px);
+      height: min(70dvh, 620px);
+      border: 1px solid #24452f;
+      border-radius: 16px;
+      background: #050907;
+      box-shadow: 0 16px 48px #0009, 0 0 28px #2c744022;
+    }
+
+    footer {
+      padding: 10px 0 2px;
+      color: #a9baa9;
+      font-size: 12px;
+      text-align: center;
+    }
+  </style>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+</head>
+<body>
+  <header>
+    <h1>С Новым годом!</h1>
+    <p>Пусть в доме будет тепло и светло</p>
+  </header>
+  <main class="stage">
+    <canvas id="tree" aria-label="Анимированная ASCII-ёлка со снегом и подарками"></canvas>
+  </main>
+  <footer>*  Снег идёт, огоньки мерцают  *</footer>
+
+  <script>
+    (() => {
+      const columns = 40;
+      const rows = 48;
+      const center = 20;
+      const black = "#050907";
+      const greens = ["#155532", "#1a7540", "#27934f", "#48a765"];
+      const lights = ["#ff5265", "#58c7ff", "#ffe07b", "#ed91ff", "#ff9c4a"];
+      const canvas = document.getElementById("tree");
+      const context = canvas.getContext("2d");
+      const started = performance.now();
+      const random = (seed) => {
+        const value = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
+        return value - Math.floor(value);
+      };
+
+      const snow = Array.from({ length: 48 }, (_, index) => ({
+        x: random(index + 1) * columns,
+        y: random(index + 101) * rows,
+        speed: 5 + random(index + 201) * 8,
+        drift: 0.4 + random(index + 301) * 2,
+        phase: random(index + 401) * Math.PI * 2,
+        char: [".", "*", "+"][index % 3],
+      }));
+
+      function put(grid, x, y, char, color) {
+        const column = Math.round(x);
+        const row = Math.round(y);
+        if (column >= 0 && column < columns && row >= 0 && row < rows) {
+          grid[row][column] = [char, color];
+        }
+      }
+
+      function makeScene(seconds) {
+        const grid = Array.from(
+          { length: rows },
+          () => Array.from({ length: columns }, () => [" ", black]),
+        );
+        const tiers = [[5, 12, 4], [9, 17, 7], [14, 23, 10], [20, 29, 12], [26, 34, 14]];
+
+        const sparkle = (Math.sin(seconds * 5) + 1) / 2;
+        put(grid, center, 2, sparkle > 0.45 ? "*" : "+", "#ffe58b");
+        put(grid, center - 1, 3, "/", "#ffd876");
+        put(grid, center, 3, "|", "#fff0a8");
+        put(grid, center + 1, 3, "\\", "#ffd876");
+        put(grid, center - 2, 4, ".", "#ffd876");
+        put(grid, center + 2, 4, ".", "#ffd876");
+
+        tiers.forEach(([start, end, maxWidth], tier) => {
+          for (let y = start; y <= end; y += 1) {
+            const progress = (y - start) / (end - start);
+            const width = Math.max(1, Math.round(maxWidth * progress ** 0.78));
+            for (let offset = -width; offset <= width; offset += 1) {
+              const x = center + offset;
+              const pattern = (x * 13 + y * 7 + tier * 11) % 19;
+              if (Math.abs(offset) === width) {
+                put(grid, x, y, offset < 0 ? "/" : "\\", greens[2]);
+              } else {
+                const needles = ["*", "*", "^", "i", ".", "`"];
+                put(grid, x, y, needles[pattern % needles.length], greens[(pattern + tier) % greens.length]);
+              }
+            }
+          }
+          for (let offset = -maxWidth; offset <= maxWidth; offset += 1) {
+            const char = Math.abs(offset) === maxWidth
+              ? (offset < 0 ? "/" : "\\")
+              : ["*", "_", "*", "^"][Math.abs(offset) % 4];
+            put(grid, center + offset, end, char, greens[3]);
+          }
+        });
+
+        for (const [start, end, width] of tiers.slice(1)) {
+          for (const side of [-1, 1]) {
+            for (const fraction of [0.34, 0.6, 0.84]) {
+              const y = start + Math.round((end - start) * fraction);
+              const reach = Math.round(width * fraction ** 0.78 * 0.78);
+              const x = center + side * Math.max(1, reach);
+              put(grid, x - side, y - 1, "^", greens[2]);
+              put(grid, x, y, "*", greens[3]);
+              put(grid, x + side, y + 1, "`", greens[2]);
+            }
+          }
+        }
+
+        for (let y = 9; y < 33; y += 1) {
+          const progress = (y - 5) / 29;
+          const width = Math.max(2, Math.round(14 * progress));
+          const x = center + Math.round(Math.sin((y - 5) * 0.58) * width * 0.72);
+          put(grid, x, y, y % 3 === 0 ? "o" : "~", "#ffe075");
+          if (y % 3 === 0) {
+            const pulse = (Math.sin(seconds * 4 + y * 0.67) + 1) / 2;
+            put(grid, center + Math.round(width * 0.62), y, pulse > 0.72 ? "O" : "o", lights[(y / 3) % lights.length | 0]);
+            put(grid, center - Math.round(width * 0.62), y, pulse > 0.72 ? "O" : "o", lights[(y / 3 + 2) % lights.length | 0]);
+          }
+        }
+
+        for (let y = 34; y < 39; y += 1) {
+          put(grid, center, y, "|", "#9a653d");
+          put(grid, center + 1, y, "i", "#70452f");
+        }
+
+        drawGift(grid, 4, 39, 12, 6, "#d94a59", "#ffd56d");
+        drawGift(grid, 24, 38, 13, 7, "#327bc0", "#f7e8b3");
+        drawGift(grid, 15, 42, 11, 5, "#a34bb5", "#ffdc75");
+
+        for (const flake of snow) {
+          const y = (flake.y + seconds * flake.speed) % (rows - 1);
+          const x = flake.x + Math.sin(seconds * flake.drift + flake.phase) * 1.6;
+          const glow = 0.7 + 0.3 * (0.5 + 0.5 * Math.sin(seconds * 3 + flake.phase));
+          const color = `rgb(${Math.round(174 * glow)}, ${Math.round(218 * glow)}, 255)`;
+          put(grid, x, y, flake.char, color);
+        }
+
+        for (let x = 1; x < columns - 1; x += 2) {
+          put(grid, x, rows - 1, ".", "#91aecb");
+        }
+        return grid;
+      }
+
+      function drawGift(grid, left, top, width, height, color, ribbon) {
+        const right = left + width - 1;
+        const bottom = top + height - 1;
+        const middle = Math.floor((left + right) / 2);
+        const bow = [["(", -2], ["/", -1], ["*", 0], ["\\", 1], [")", 2]];
+        for (const [char, offset] of bow) {
+          put(grid, middle + offset, top - 1, char, ribbon);
+        }
+
+        for (let y = top; y <= bottom; y += 1) {
+          for (let x = left; x <= right; x += 1) {
+            const corner = (x === left || x === right) && (y === top || y === bottom);
+            const edge = x === left || x === right || y === top || y === bottom;
+            if (corner) {
+              put(grid, x, y, "+", ribbon);
+            } else if (x === middle && y === top + Math.floor(height / 2)) {
+              put(grid, x, y, "*", ribbon);
+            } else if (x === middle) {
+              put(grid, x, y, "|", ribbon);
+            } else if (y === top + Math.floor(height / 2)) {
+              put(grid, x, y, "=", ribbon);
+            } else if (edge) {
+              put(grid, x, y, x === left || x === right ? "|" : "-", color);
+            } else {
+              put(grid, x, y, (x + y) % 3 ? "." : ":", color);
+            }
+          }
+        }
+      }
+
+      function resizeCanvas() {
+        const bounds = canvas.getBoundingClientRect();
+        const ratio = window.devicePixelRatio || 1;
+        const width = Math.round(bounds.width * ratio);
+        const height = Math.round(bounds.height * ratio);
+        if (canvas.width !== width || canvas.height !== height) {
+          canvas.width = width;
+          canvas.height = height;
+        }
+        context.setTransform(ratio, 0, 0, ratio, 0, 0);
+        return bounds;
+      }
+
+      function animate(now) {
+        const bounds = resizeCanvas();
+        const cellWidth = bounds.width / columns;
+        const cellHeight = bounds.height / rows;
+        const fontSize = Math.min(cellWidth * 0.92, cellHeight * 0.78);
+        context.clearRect(0, 0, bounds.width, bounds.height);
+        context.font = `${fontSize}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
+        context.textBaseline = "top";
+        const grid = makeScene((now - started) / 1000);
+        for (let y = 0; y < rows; y += 1) {
+          for (let x = 0; x < columns; x += 1) {
+            const [char, color] = grid[y][x];
+            if (char !== " ") {
+              context.fillStyle = color;
+              context.fillText(char, x * cellWidth, y * cellHeight);
+            }
+          }
+        }
+        requestAnimationFrame(animate);
+      }
+
+      const webApp = window.Telegram && window.Telegram.WebApp;
+      if (webApp) {
+        webApp.ready();
+        webApp.expand();
+      }
+      window.addEventListener("resize", resizeCanvas);
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>
